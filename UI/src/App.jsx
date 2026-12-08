@@ -44,6 +44,7 @@ const EDGE_TYPE_MODES = {
   3: ['taxi', 'bus'],
   4: ['underground'],
   5: ['ferry'],
+  6: ['bus', 'underground']
 }
 
 const YELLOW = '#e3b505', GREEN = '#2e9e5b', RED = '#d1495b'
