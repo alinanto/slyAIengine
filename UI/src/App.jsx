@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import './App.css'
 
+import {nodePositions, adjacency} from './OGmap.jsx'
+
+{/*
 const nodePositions = {
   1: { x: 200, y: 50 },
   2: { x: 300, y: 120 },
@@ -26,6 +29,7 @@ const adjacency = {
   9: [[7, 2]],
   10:[[8, 4], [5,5]]
 }
+  */}
 
 const MODE_STYLES = {
   taxi:        { label: 'Taxi',        stroke: '#e3b505', width: 2, dash: null  },
