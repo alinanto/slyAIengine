@@ -1,4 +1,4 @@
-const nodePositions = {
+export const nodePositions = {
   1:  { x: 105, y: 80  }, 2:  { x: 250, y: 95  }, 3:  { x: 380, y: 70  },
   4:  { x: 515, y: 95  }, 5:  { x: 665, y: 75  }, 6:  { x: 805, y: 95  },
   7:  { x: 90,  y: 225 }, 8:  { x: 245, y: 210 }, 9:  { x: 385, y: 235 },
@@ -12,7 +12,7 @@ const nodePositions = {
 }
 
 // edge types: 1 taxi · 2 bus · 3 taxi&bus · 4 underground · 5 ferry
-const adjacency = {
+export const adjacency = {
   1:  [[2, 1], [7, 1]],
   2:  [[1, 1], [3, 1], [8, 1], [7, 5]],
   3:  [[2, 1], [4, 1], [9, 3]],
