@@ -1,5 +1,6 @@
 # /etc/systemd/system/scotland-yard.service
-# Requires Node >= 22.13 (uses the built-in node:sqlite).
+# Node >= 22.13 (built-in node:sqlite). Code in /opt/scotland-yard (uploaded
+# by deploy.sh), database in /var/lib/scotland-yard.
 [Unit]
 Description=Scotland Yard online game server
 After=network.target
@@ -7,16 +8,33 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/scotland-yard
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/index.js
+Environment=NODE_ENV=production
 Environment=PORT=8787
 Environment=HOST=127.0.0.1
 Environment=DB_PATH=/var/lib/scotland-yard/games.sqlite
-# Runs as a throwaway user; the database lives in /var/lib/scotland-yard.
+Restart=on-failure
+RestartSec=2
+
+# Throwaway user that can only write its own state directory.
 DynamicUser=yes
 StateDirectory=scotland-yard
-Restart=on-failure
-NoNewPrivileges=yes
-ProtectSystem=strict
+# Small server: never let the game squeeze the other sites.
+MemoryMax=150M
+
+# Hardening: no access to the other sites (their .env / databases),
+# certificates or home directories.
+InaccessiblePaths=/var/www -/etc/letsencrypt
 ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
 
 [Install]
 WantedBy=multi-user.target

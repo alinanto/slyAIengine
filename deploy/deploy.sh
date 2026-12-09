@@ -1,22 +1,31 @@
 #!/usr/bin/env bash
-# Builds and uploads the game. Usage: deploy/deploy.sh user@server
-# Assumes the remote user can write /var/www/scotland-yard and /opt/scotland-yard
-# (or adjust the paths) and may run `sudo systemctl restart scotland-yard`.
+# Builds the game on this machine and uploads it. Usage:
+#   deploy/deploy.sh <ssh-host>        (an alias from your ~/.ssh/config)
+# One-time server setup (directories, systemd unit, Apache include) is
+# described in deploy/README.md. Nothing host-specific lives in the repo.
 set -euo pipefail
-TARGET=${1:?usage: deploy/deploy.sh user@server}
+TARGET=${1:?usage: deploy/deploy.sh <ssh-host>}
 BASE_PATH=${BASE_PATH:-/scotland-yard/}
 cd "$(dirname "$0")/../UI"
 
 npm ci
 npm test
+npm run lint
 BASE_PATH="$BASE_PATH" npm run build
 
-# Static front end
-rsync -av --delete dist/ "$TARGET:/var/www/scotland-yard/"
-# Game server: server code + the shared rules engine and map
-rsync -av --delete --exclude data --exclude '*.test.js' \
+echo "== uploading front end"
+rsync -rlt --delete --chmod=D775,F664 dist/ "$TARGET:/var/www/scotland-yard/"
+
+echo "== uploading game server"
+# Server code, the shared rules engine + map, and its only runtime
+# dependency (ws, pure JS with no dependencies of its own). No npm on the server.
+rsync -rlt --delete --chmod=D755,F644 \
+  --exclude 'server/data' --exclude '*.test.js' \
   --include 'server/***' --include 'src/' --include 'src/game/***' --include 'src/OGmap.js' \
-  --include package.json --include package-lock.json --exclude '*' \
+  --include 'node_modules/' --include 'node_modules/ws/***' \
+  --include 'package.json' --exclude '*' \
   ./ "$TARGET:/opt/scotland-yard/"
-ssh "$TARGET" 'cd /opt/scotland-yard && npm ci --omit=dev && sudo systemctl restart scotland-yard'
-echo "Deployed. Check: curl -s https://<your-site>${BASE_PATH}api/games/XXXXX (expects a 404 JSON error)"
+
+echo "== restarting service"
+ssh "$TARGET" 'sudo systemctl restart scotland-yard && sleep 1 && systemctl is-active scotland-yard \
+  && curl -s -o /dev/null -w "local API: HTTP %{http_code} (404 expected)\n" http://127.0.0.1:8787/api/games/XXXXX'
