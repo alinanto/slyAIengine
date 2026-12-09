@@ -17,7 +17,7 @@ function TicketRow({ tickets, keys }) {
 }
 
 export default function SidePanel({
-  game, round, godMode, onToggleGod, onNewGame,
+  game, round, godMode, onToggleGod, routed, onToggleRouted, onNewGame,
   canDouble, doubleOn, onToggleDouble,
   pending, onPickTicket, onCancelPick, noMoves,
 }) {
@@ -38,6 +38,10 @@ export default function SidePanel({
         </label>
         <button onClick={onNewGame}>New game</button>
       </div>
+      <label className="toggle controls-extra">
+        <input type="checkbox" checked={routed} onChange={onToggleRouted} />
+        Route bus &amp; underground lines along streets
+      </label>
 
       {!game.winner && (
         <div className="turn-box">

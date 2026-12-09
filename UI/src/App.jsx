@@ -6,43 +6,38 @@ import {
   EDGE_TYPE_MODES, TOTAL_ROUNDS,
   buildBoard, newGame, legalMoves, applyMove, currentRound,
 } from './game/index.js'
+import { buildRenderSegments } from './routing.js'
 import { DetectiveHat, MrXToken, LastSeenMarker } from './components/Tokens.jsx'
 import SidePanel from './components/SidePanel.jsx'
 import { Overlay } from './components/Overlay.jsx'
 import { playerName, playerColor } from './ui.js'
 
+// Line styles. Widest (underground) is drawn first so thinner lines stay visible on top.
+// Solid lines get a darker casing underneath so they read on the light background;
+// dashed lines (underground, ferry) have none so their gaps stay clean.
 const MODE_STYLES = {
-  taxi:        { label: 'Taxi',        stroke: '#e3b505', width: 2, dash: null  },
-  bus:         { label: 'Bus',         stroke: '#2e9e5b', width: 3, dash: null  },
-  underground: { label: 'Underground', stroke: '#d1495b', width: 4, dash: null  },
-  ferry:       { label: 'Ferry',       stroke: '#5b5b5b', width: 2, dash: '7 6' },
+  taxi:        { label: 'Taxi',        stroke: '#f2b134', casing: '#a8761a', width: 2.5, dash: null  },
+  bus:         { label: 'Bus',         stroke: '#2a9d8f', casing: '#1d6b62', width: 3.5, dash: null  },
+  underground: { label: 'Underground', stroke: '#d64550', casing: null,      width: 4.5, dash: '10 6' },
+  ferry:       { label: 'Ferry',       stroke: '#4a6fa5', casing: null,      width: 2.5, dash: '7 5' },
 }
+const DRAW_ORDER = ['underground', 'bus', 'ferry', 'taxi']
+const CASING_EXTRA = 1.6
+const PARALLEL_GAP = 8
 
-const YELLOW = '#e3b505', GREEN = '#2e9e5b', RED = '#d1495b'
-const PARALLEL_GAP = 5
-const NODE_R = 15
+// Stations: white disc with the number, wrapped in one ring per transport
+// mode (inner→outer: taxi, bus, underground). Outer radius stays below half
+// the closest station spacing (36.6) so rings never touch.
+const STATION_RINGS = ['taxi', 'bus', 'underground']
+const INNER_R = 10
+const RING_W = 2.6
+const NODE_R = 15 // nominal radius used for token placement
 // Token offsets relative to a station centre.
 const HAT_DX = NODE_R * 0.8, HAT_DY = -NODE_R * 0.95
 const MRX_DX = -NODE_R * 0.8, MRX_DY = -NODE_R * 0.85
 
-// Builds the edges as a list (start,end,type) from adjacency graph.
-// so directed adjacency input becomes a undirected adjacency graph.
-function buildEdges(adj) {
-  const seen = new Set()
-  const edges = []
-  for (const [nodeStr, links] of Object.entries(adj)) {
-    const a = Number(nodeStr)
-    for (const [b, type] of links) {
-      const key = `${Math.min(a, b)}-${Math.max(a, b)}-${type}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      edges.push({ a, b, type })
-    }
-  }
-  return edges
-}
-
-// Union of transport modes touching each node, derived from its edges.
+// Union of transport modes touching each node, from the original adjacency
+// (so routed rendering never changes a station's type).
 function computeNodeModes(adj) {
   const nodeModes = {}
   const add = (id, mode) => {
@@ -58,7 +53,14 @@ function computeNodeModes(adj) {
   return nodeModes
 }
 
-// Station category — ferry is deliberately ignored for fill.
+// Rings for a station, inner first. Ferry is ignored.
+const stationRings = (modes) => STATION_RINGS.filter(m => modes?.has(m))
+const outerRadius = (modes, style = 'rings') =>
+  style === 'classic' ? NODE_R : INNER_R + RING_W * Math.max(1, stationRings(modes).length)
+
+// Original half-disc station colouring (left/mid/right), using the new palette.
+// Ferry is deliberately ignored for fill.
+const YELLOW = MODE_STYLES.taxi.stroke, GREEN = MODE_STYLES.bus.stroke, RED = MODE_STYLES.underground.stroke
 function stationKind(modes) {
   let [left,mid,right] = [YELLOW,YELLOW,YELLOW]
   if (!modes) return [left,mid,right]
@@ -71,6 +73,12 @@ function stationKind(modes) {
   return [left,mid,right]
 }
 
+// Filled half-disc path. side: 'left' | 'right'
+function semicircle(cx, cy, r, side) {
+  const sweep = side === 'right' ? 1 : 0
+  return `M ${cx} ${cy - r} A ${r} ${r} 0 0 ${sweep} ${cx} ${cy + r} Z`
+}
+
 function computeViewBox(positions, pad = 48) {
   const pts = Object.values(positions)
   const xs = pts.map(p => p.x)
@@ -80,39 +88,79 @@ function computeViewBox(positions, pad = 48) {
   return `${minX} ${minY} ${Math.max(...xs) - minX + pad} ${Math.max(...ys) - minY + pad}`
 }
 
-// Filled half-disc path. side: 'left' | 'right'
-function semicircle(cx, cy, r, side) {
-  const sweep = side === 'right' ? 1 : 0
-  return `M ${cx} ${cy - r} A ${r} ${r} 0 0 ${sweep} ${cx} ${cy + r} Z`
+// Expands segments into one line per mode, offset sideways so parallel modes sit next to each other.
+function segmentLines(segments, positions) {
+  const lines = []
+  for (const { a, b, modes } of segments) {
+    const pa = positions[a], pb = positions[b]
+    const dx = pb.x - pa.x, dy = pb.y - pa.y
+    const len = Math.hypot(dx, dy) || 1
+    const px = -dy / len, py = dx / len
+    modes.forEach((mode, k) => {
+      const offset = (k - (modes.length - 1) / 2) * PARALLEL_GAP
+      lines.push({
+        key: `${a}-${b}-${mode}`, mode,
+        x1: pa.x + px * offset, y1: pa.y + py * offset,
+        x2: pb.x + px * offset, y2: pb.y + py * offset,
+      })
+    })
+  }
+  return lines
 }
 
-function renderEdge({ a, b, type }, positions, keyPrefix) {
-  const pa = positions[a], pb = positions[b]
-  const modes = EDGE_TYPE_MODES[type]
-  if (!pa || !pb || !modes) return null
-  const dx = pb.x - pa.x, dy = pb.y - pa.y
-  const len = Math.hypot(dx, dy) || 1
-  const px = -dy / len, py = dx / len
-  return modes.map((mode, k) => {
-    const s = MODE_STYLES[mode]
-    const offset = (k - (modes.length - 1) / 2) * PARALLEL_GAP
-    const ox = px * offset, oy = py * offset
-    return (
-      <line
-        key={`${keyPrefix}-${mode}`}
-        x1={pa.x + ox} y1={pa.y + oy}
-        x2={pb.x + ox} y2={pb.y + oy}
-        stroke={s.stroke} strokeWidth={s.width}
-        strokeDasharray={s.dash ?? undefined} strokeLinecap="round"
-      />
-    )
-  })
+function EdgeLayer({ lines }) {
+  const ordered = DRAW_ORDER.flatMap(mode => lines.filter(l => l.mode === mode))
+  return (
+    <g className="edges">
+      {ordered.map(l => {
+        const s = MODE_STYLES[l.mode]
+        if (!s.casing) return null
+        return (
+          <line key={`c-${l.key}`} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2}
+            stroke={s.casing} strokeWidth={s.width + CASING_EXTRA} strokeLinecap="round" />
+        )
+      })}
+      {ordered.map(l => {
+        const s = MODE_STYLES[l.mode]
+        return (
+          <line key={l.key} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2}
+            stroke={s.stroke} strokeWidth={s.width}
+            strokeDasharray={s.dash ?? undefined} strokeLinecap="round" />
+        )
+      })}
+    </g>
+  )
 }
 
-function renderNode(id, p, modes, isTarget, isPending, onClick) {
+function renderNode(id, p, modes, isTarget, isPending, onClick, style) {
+  const classes = ['station', isTarget && 'station-target', isPending && 'station-pending']
+    .filter(Boolean).join(' ')
+  if (style === 'classic') return renderClassicNode(id, p, modes, classes, isPending, onClick)
+  const rings = stationRings(modes)
+  const outer = outerRadius(modes)
+  return (
+    <g key={id} onClick={onClick} className={classes}>
+      <circle cx={p.x + 0.8} cy={p.y + 1.6} r={outer} className="station-shadow" />
+      {/* rings, drawn outer → inner as filled discs */}
+      {[...rings].reverse().map((mode, i) => (
+        <circle key={mode} cx={p.x} cy={p.y}
+          r={INNER_R + RING_W * (rings.length - i)} fill={MODE_STYLES[mode].stroke} />
+      ))}
+      <circle cx={p.x} cy={p.y} r={outer} fill="none" className="station-outline" />
+      <circle cx={p.x} cy={p.y} r={INNER_R} fill="#fffdf7" className="station-core" />
+      <text x={p.x} y={p.y} textAnchor="middle" dominantBaseline="central" className="station-label">
+        {id}
+      </text>
+    </g>
+  )
+}
+
+// Original station style: half discs + inner disc, number on the fill.
+function renderClassicNode(id, p, modes, classes, isPending, onClick) {
   const [left,mid,right] = stationKind(modes)
   return (
-    <g key={id} onClick={onClick} className={isTarget ? 'station station-target' : 'station'}>
+    <g key={id} onClick={onClick} className={classes}>
+      <circle cx={p.x + 0.8} cy={p.y + 1.6} r={NODE_R} className="station-shadow" />
       {left === right && (
         <circle cx={p.x} cy={p.y} r={NODE_R} fill={left} />
       )}
@@ -125,15 +173,14 @@ function renderNode(id, p, modes, isTarget, isPending, onClick) {
       {left !== mid && right !== mid && (
         <circle cx={p.x} cy={p.y} r={NODE_R * 0.6} fill={mid} />
       )}
-
       <circle
         cx={p.x} cy={p.y} r={NODE_R} fill="none"
-        stroke={isPending ? '#ff8a00' : '#222'} strokeWidth={isPending ? 3 : 2}
+        stroke={isPending ? '#7c3aed' : '#222'} strokeWidth={isPending ? 3 : 2}
       />
       <text
         x={p.x} y={p.y} textAnchor="middle" dominantBaseline="central"
         fontSize={11} fontWeight="700" fill="#111"
-        style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 2 }}
+        style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 2, pointerEvents: 'none' }}
       >
         {id}
       </text>
@@ -143,9 +190,12 @@ function renderNode(id, p, modes, isTarget, isPending, onClick) {
 
 // Static board data, computed once.
 const BOARD = buildBoard(adjacency)
-const EDGES = buildEdges(adjacency)
 const NODE_MODES = computeNodeModes(adjacency)
 const VIEW_BOX = computeViewBox(nodePositions)
+const LINES = {
+  straight: segmentLines(buildRenderSegments(adjacency, nodePositions, { routed: false }), nodePositions),
+  routed: segmentLines(buildRenderSegments(adjacency, nodePositions, { routed: true }), nodePositions),
+}
 
 const initGame = (seed) => ({ seed, game: newGame({ seed }) })
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31)
@@ -177,6 +227,8 @@ function gameOverText(game) {
 export default function App() {
   const [{ seed, game }, dispatch] = useReducer(gameReducer, undefined, () => initGame(randomSeed()))
   const [godMode, setGodMode] = useState(false)
+  const [routed, setRouted] = useState(true)          // draw bus/UG along taxi streets
+  const [nodeStyle, setNodeStyle] = useState('rings') // 'rings' | 'classic' (half discs)
   const [doubleOn, setDoubleOn] = useState(false)
   const [pending, setPending] = useState(null)        // { to, tickets } awaiting ticket choice
   const [mrXAck, setMrXAck] = useState(null)          // mrXTurnKey Mr X has unlocked
@@ -229,32 +281,32 @@ export default function App() {
     <div className="app">
       <div className="board">
         <svg className="graph" viewBox={VIEW_BOX}>
-          {EDGES.map((e, i) => renderEdge(e, nodePositions, i))}
+          <EdgeLayer lines={routed ? LINES.routed : LINES.straight} />
 
           {showTargets && (game.turn !== 0 || mrXVisible) && (
             <circle
               className="current-ring"
               cx={nodePositions[current.position].x} cy={nodePositions[current.position].y}
-              r={NODE_R + 6} stroke={playerColor(game.turn)}
+              r={outerRadius(NODE_MODES[current.position], nodeStyle) + 5} stroke={playerColor(game.turn)}
             />
           )}
           {showTargets && [...targets.keys()].map(id => (
             <circle
               key={`t-${id}`} className="target-ring"
-              cx={nodePositions[id].x} cy={nodePositions[id].y} r={NODE_R + 5}
+              cx={nodePositions[id].x} cy={nodePositions[id].y} r={outerRadius(NODE_MODES[id], nodeStyle) + 4}
             />
           ))}
 
           {Object.entries(nodePositions).map(([idStr, p]) => {
             const id = Number(idStr)
             return renderNode(id, p, NODE_MODES[id], showTargets && targets.has(id),
-              pending?.to === id, () => onStationClick(id))
+              pending?.to === id, () => onStationClick(id), nodeStyle)
           })}
 
           {!mrXVisible && lastSeen && (
             <LastSeenMarker
               x={nodePositions[lastSeen.position].x} y={nodePositions[lastSeen.position].y}
-              r={NODE_R} round={lastSeenRound}
+              r={outerRadius(NODE_MODES[lastSeen.position], nodeStyle)} round={lastSeenRound}
             />
           )}
 
@@ -278,13 +330,24 @@ export default function App() {
           {Object.entries(MODE_STYLES).map(([mode, s]) => (
             <div className="legend-row" key={mode}>
               <svg width="40" height="12">
-                <line x1="2" y1="6" x2="38" y2="6"
+                {s.casing && (
+                  <line x1="3" y1="6" x2="37" y2="6"
+                    stroke={s.casing} strokeWidth={s.width + CASING_EXTRA} strokeLinecap="round" />
+                )}
+                <line x1="3" y1="6" x2="37" y2="6"
                   stroke={s.stroke} strokeWidth={s.width}
                   strokeDasharray={s.dash ?? undefined} strokeLinecap="round" />
               </svg>
               <span>{s.label}</span>
             </div>
           ))}
+          <label className="toggle">
+            <input
+              type="checkbox" checked={nodeStyle === 'classic'}
+              onChange={() => setNodeStyle(s => (s === 'classic' ? 'rings' : 'classic'))}
+            />
+            Classic stations (half discs)
+          </label>
           <span className="seed">seed {seed}</span>
         </div>
       </div>
@@ -294,6 +357,8 @@ export default function App() {
         round={currentRound(game)}
         godMode={godMode}
         onToggleGod={() => setGodMode(g => !g)}
+        routed={routed}
+        onToggleRouted={() => setRouted(r => !r)}
         onNewGame={startNewGame}
         canDouble={canDouble && !coverMrX}
         doubleOn={doubleOn}

@@ -13,6 +13,7 @@ UI/               Vite + React 19 frontend (plain JS/JSX, no TypeScript)
   src/App.jsx     Game screen: SVG board + tokens, useReducer around the engine, hot-seat flow
   src/components/ Tokens.jsx (detective hats, Mr X token, last-seen ring), SidePanel.jsx, Overlay.jsx
   src/ui.js       Shared UI constants (player colours/names); kept out of .jsx for react-refresh lint
+  src/routing.js  Render-only edge layout (bus/UG lines routed along taxi streets) + routing.test.js
   src/OGmap.jsx   Board data: `nodePositions` and `adjacency` for the 199-station map
   src/game/       Pure rules engine (no React) + Vitest tests (game.test.js)
   src/App.css     Board/legend styles
@@ -36,7 +37,7 @@ npm test          # Vitest (engine tests in src/game/game.test.js)
 
 - `nodePositions: { [id]: { x, y } }`: SVG coordinates for stations 1–199.
 - `adjacency: { [id]: [[neighborId, edgeType], ...] }`. Edges are listed in both directions, and `buildEdges` in `App.jsx` dedupes them into undirected edges.
-- **Edge type codes** (defined twice, in `src/game/config.js` and `App.jsx`; keep them in sync):
+- **Edge type codes** (defined once in `src/game/config.js` as `EDGE_TYPE_MODES`):
 
   | code | modes                  |
   |------|------------------------|
@@ -54,9 +55,21 @@ npm test          # Vitest (engine tests in src/game/game.test.js)
 ## Rendering notes (`UI/src/App.jsx`)
 
 - Everything is a single `<svg>` whose `viewBox` is computed from `nodePositions`.
-- Multi-mode edges are drawn as parallel offset lines (`PARALLEL_GAP`).
-- Nodes are drawn by `renderNode`. Left/right half discs and an inner disc encode taxi/bus/underground.
-- The board, edges, node modes and viewBox are computed once at module scope.
+- **Edges** are drawn from *segments* built by `buildRenderSegments` (`src/routing.js`). Each segment is `{ a, b, modes }`, and its modes are drawn as parallel offset lines (`PARALLEL_GAP`).
+  - Drawing order is underground → bus → ferry → taxi, widest first. Underground (red) and ferry (blue) are dashed with no casing. Taxi and bus are solid, with a darker casing underneath.
+  - Parallel lines are spaced 8 units apart (`PARALLEL_GAP`).
+  - **Routed mode** (on by default, toggled in the side panel): each bus/underground link is redrawn along the shortest taxi path between its ends. "Shortest" is measured by drawn Euclidean length, using Dijkstra.
+  - A route is split into station-to-station segments that are merged with the other modes on the same street.
+  - A link whose best taxi path is longer than `maxDetour` (1.6) × the straight distance stays straight. Ferry links always stay straight.
+  - Segments are oriented left-to-right, so a mode keeps the same side along a route.
+  - Routing is rendering-only. The engine and station types always use the original `adjacency`.
+- **Stations** have two styles, switched by the "Classic stations" toggle in the legend bar (`nodeStyle` state):
+  - `rings` (default, `renderNode`): a white numbered disc inside one coloured ring per mode (inner → outer: taxi, bus, underground; ferry ignored).
+  - `classic` (`renderClassicNode` + `stationKind`): the original half-disc colouring with an inner disc for underground, drawn in the same palette.
+  - Highlight rings size themselves via `outerRadius(modes, style)`.
+  - Ring geometry: `INNER_R` 10, `RING_W` 2.6. The outer radius must stay below half the closest station spacing (36.6, stations 111–112).
+- **Highlights:** legal destinations pulse violet (deliberately not amber, which is the taxi colour). Hovering a target scales the station up.
+- The board, both line layouts, node modes and viewBox are computed once at module scope.
 - Game state is held by `useReducer` (`move` and `new` actions wrap `applyMove` and `newGame`). Purely UI state lives in `useState`: the pending ticket choice, the double-move toggle, god mode and the Mr X cover.
 - Clicking a highlighted station moves there. If several tickets fit, the side panel shows a ticket picker.
 - Detectives are drawn as coloured hats at each station's top-right corner.
