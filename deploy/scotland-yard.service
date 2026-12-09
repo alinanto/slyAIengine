@@ -1,0 +1,22 @@
+# /etc/systemd/system/scotland-yard.service
+# Requires Node >= 22.13 (uses the built-in node:sqlite).
+[Unit]
+Description=Scotland Yard online game server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/scotland-yard
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/index.js
+Environment=PORT=8787
+Environment=HOST=127.0.0.1
+Environment=DB_PATH=/var/lib/scotland-yard/games.sqlite
+# Runs as a throwaway user; the database lives in /var/lib/scotland-yard.
+DynamicUser=yes
+StateDirectory=scotland-yard
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

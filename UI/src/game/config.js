@@ -2,7 +2,7 @@
 
 export const TICKETS = ['taxi', 'bus', 'underground', 'black']
 
-// Edge type code (from OGmap.jsx adjacency) -> transport modes on that edge.
+// Edge type code (from OGmap.js adjacency) -> transport modes on that edge.
 export const EDGE_TYPE_MODES = {
   1: ['taxi'],
   2: ['bus'],

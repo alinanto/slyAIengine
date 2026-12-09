@@ -16,8 +16,12 @@ function TicketRow({ tickets, keys }) {
   )
 }
 
+// Round info, whose turn it is (with the ticket picker), players and Mr X's log.
+// `canAct`: false while waiting for another online player. `playerLabel(i)`
+// names a player. `showAllLog` shows hidden log stations (god mode / Mr X).
 export default function SidePanel({
-  game, round, godMode, onToggleGod, routed, onToggleRouted, onNewGame,
+  game, round, showAllLog, actions, children,
+  canAct = true, waitingFor, playerLabel = playerName,
   canDouble, doubleOn, onToggleDouble,
   pending, onPickTicket, onCancelPick, noMoves,
 }) {
@@ -31,33 +35,25 @@ export default function SidePanel({
         <div className="round">Round {round} / {TOTAL_ROUNDS}{nextReveal && <span> · next reveal: {nextReveal}</span>}</div>
       </div>
 
-      <div className="controls">
-        <label className="toggle">
-          <input type="checkbox" checked={godMode} onChange={onToggleGod} />
-          God mode (show Mr X)
-        </label>
-        <button onClick={onNewGame}>New game</button>
-      </div>
-      <label className="toggle controls-extra">
-        <input type="checkbox" checked={routed} onChange={onToggleRouted} />
-        Route bus &amp; underground lines along streets
-      </label>
+      <div className="controls">{actions}</div>
 
       {!game.winner && (
         <div className="turn-box">
           <div className="turn">
             <span className="dot" style={{ background: playerColor(current) }} />
-            {playerName(current)}{game.doublePending ? ' — second half of double move' : ''} to move
+            {playerLabel(current)}{game.doublePending ? ' — second half of double move' : ''} to move
           </div>
 
-          {canDouble && (
+          {!canAct && <div className="hint">Waiting for {waitingFor ?? playerLabel(current)}…</div>}
+
+          {canAct && canDouble && (
             <label className="toggle">
               <input type="checkbox" checked={doubleOn} onChange={onToggleDouble} />
               Use double move with this move
             </label>
           )}
 
-          {pending ? (
+          {canAct && (pending ? (
             <div className="picker">
               <div>Travel to <b>{pending.to}</b> by:</div>
               <div className="picker-buttons">
@@ -73,9 +69,11 @@ export default function SidePanel({
             <div className="hint">
               {noMoves ? 'No legal moves.' : 'Click a highlighted station to move.'}
             </div>
-          )}
+          ))}
         </div>
       )}
+
+      {children}
 
       <section>
         <h3>Players</h3>
@@ -83,8 +81,8 @@ export default function SidePanel({
           <div key={i} className={`player ${i === current && !game.winner ? 'player-active' : ''}`}>
             <div className="player-name">
               <span className="dot" style={{ background: playerColor(i) }} />
-              {playerName(i)}
-              {i > 0 && <span className="pos">@ {p.position}</span>}
+              {playerLabel(i)}
+              {p.position != null && (i > 0 || showAllLog) && <span className="pos">@ {p.position}</span>}
             </div>
             <TicketRow
               tickets={p.tickets}
@@ -100,7 +98,7 @@ export default function SidePanel({
           {Array.from({ length: TOTAL_ROUNDS }, (_, i) => {
             const entry = game.mrXLog[i]
             const reveal = REVEAL_ROUNDS.includes(i + 1)
-            const showPos = entry && (entry.revealed || godMode || game.winner)
+            const showPos = entry?.position != null && (entry.revealed || showAllLog || game.winner)
             return (
               <li key={i} className={`${reveal ? 'reveal' : ''} ${entry ? '' : 'empty'}`}>
                 <span className="log-round">{i + 1}</span>

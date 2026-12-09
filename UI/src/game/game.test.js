@@ -3,7 +3,7 @@ import {
   buildBoard, newGame, legalMoves, applyMove, createRng,
   MRX_START_POSITIONS, DETECTIVE_START_POSITIONS, TOTAL_ROUNDS,
 } from './index.js'
-import { adjacency, nodePositions } from '../OGmap.jsx'
+import { adjacency, nodePositions } from '../OGmap.js'
 
 // Small test graph (edges listed one way; buildBoard makes them symmetric):
 //   1 -taxi- 2 -taxi- 3,  1 -bus- 3,  2 -ferry- 4,  3 -underground- 5,

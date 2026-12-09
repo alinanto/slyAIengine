@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildRenderSegments, modeLinks } from './routing.js'
-import { adjacency, nodePositions } from './OGmap.jsx'
+import { adjacency, nodePositions } from './OGmap.js'
 
 const segKey = (a, b) => `${Math.min(a, b)}-${Math.max(a, b)}`
 const byKey = (segs) => new Map(segs.map(s => [segKey(s.a, s.b), s]))

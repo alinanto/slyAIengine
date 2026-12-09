@@ -17,13 +17,32 @@
   min-height: 0;
 }
 
-.graph {
+/* deep-space backdrop: gradient + nebula glow on the wrapper, stars behind the board svg */
+.graph-wrap {
+  position: relative;
   flex: 1;
-  width: 100%;
   min-height: 0;
-  background: radial-gradient(ellipse at center, #fbf8f0 0%, #f1ecdf 100%);
-  border: 1px solid var(--border);
+  overflow: hidden;
+  border: 1px solid #1c2340;
   border-radius: 8px;
+  background:
+    radial-gradient(ellipse 60% 45% at 25% 30%, rgba(88, 60, 160, 0.22), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 80% 75%, rgba(30, 90, 150, 0.2), transparent 70%),
+    radial-gradient(ellipse at center, #0d1230 0%, #060818 60%, #020309 100%);
+}
+
+.starfield, .graph {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.starfield { pointer-events: none; }
+
+.twinkle { animation: twinkle ease-in-out infinite; }
+@keyframes twinkle {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 1; }
 }
 
 /* stations */
@@ -36,7 +55,7 @@
 }
 .station-target:hover, .station-pending { transform: scale(1.18); }
 
-.station-shadow { fill: rgba(40, 30, 10, 0.22); }
+.station-shadow { fill: rgba(0, 0, 0, 0.55); }
 .station-outline { stroke: #3b3226; stroke-width: 1.1; }
 .station-core { stroke: rgba(59, 50, 38, 0.35); stroke-width: 0.8; }
 .station-label {
@@ -44,14 +63,25 @@
   fill: #1f1a14;
   pointer-events: none;
 }
+/* Classic stations: white numbers with a dark halo read on yellow, teal and red. */
+.classic-label {
+  font: 800 11.5px var(--sans);
+  fill: #fff;
+  stroke: #10131f;
+  stroke-width: 2.6px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  filter: drop-shadow(0 0.6px 0.8px rgba(0, 0, 0, 0.7));
+}
 .station-pending .station-outline { stroke: #7c3aed; stroke-width: 2.5; }
 
 /* move highlights: violet so they don't read as taxi amber */
 .target-ring {
-  fill: rgba(124, 58, 237, 0.18);
-  stroke: #7c3aed;
-  stroke-width: 3;
+  fill: rgba(167, 112, 255, 0.35);
+  stroke: #b58cff;
+  stroke-width: 4;
   pointer-events: none;
+  filter: drop-shadow(0 0 6px #a26bff) drop-shadow(0 0 3px #7c3aed);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
@@ -63,7 +93,7 @@
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+  50% { opacity: 0.5; }
 }
 
 .hat { pointer-events: none; }
@@ -119,8 +149,6 @@
 }
 .panel button:hover, .overlay button:hover { border-color: var(--accent-border); }
 button.link { border: none; background: none; text-decoration: underline; color: var(--text); }
-
-.controls-extra { margin: -4px 0 10px; }
 
 .controls {
   display: flex;
@@ -213,6 +241,95 @@ button.link { border: none; background: none; text-decoration: underline; color:
 .log-round { width: 18px; text-align: right; font-family: var(--mono); font-size: 12px; color: var(--text); }
 .log-pos { font-family: var(--mono); font-weight: 700; }
 
+/* ---------- home / lobby ---------- */
+
+.home {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 45% at 25% 30%, rgba(88, 60, 160, 0.25), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 80% 75%, rgba(30, 90, 150, 0.22), transparent 70%),
+    radial-gradient(ellipse at center, #0d1230 0%, #060818 60%, #020309 100%);
+}
+
+.home-card {
+  position: relative;
+  width: min(460px, 100%);
+  background: var(--bg);
+  color: var(--text-h);
+  border-radius: 12px;
+  padding: 22px 26px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 15px;
+  text-align: left;
+}
+.home-card h1 { font-size: 30px; margin: 0; letter-spacing: -0.5px; }
+.home-card h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text); }
+.home-card section { display: flex; flex-direction: column; gap: 8px; }
+.home-card p { margin: 0; }
+
+.home-card button, .home-card input {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+}
+.home-card button { cursor: pointer; }
+.home-card button:hover:not(:disabled) { border-color: var(--accent-border); }
+.home-card button:disabled { opacity: 0.5; cursor: default; }
+.home-card button.primary, .panel button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.home-card button.link { border: none; background: none; padding: 2px 4px; text-decoration: underline; color: var(--text); }
+
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text); }
+.join-row { display: flex; gap: 8px; }
+.join-row input { flex: 1; min-width: 0; }
+.code-input { font-family: var(--mono) !important; letter-spacing: 3px; text-transform: uppercase; }
+.code { font-family: var(--mono); letter-spacing: 2px; }
+.home-card button.code { font-weight: 700; color: var(--text-h); }
+
+.error {
+  color: #d64550;
+  background: rgba(214, 69, 80, 0.1);
+  border: 1px solid rgba(214, 69, 80, 0.4);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.saved-games, .members, .preview { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.saved-games li, .members li { display: flex; align-items: center; gap: 8px; }
+.saved-games li > :nth-child(3) { margin-left: auto; font-size: 13px; }
+.your-turn { color: var(--accent); font-weight: 700; }
+.preview { font-size: 13px; color: var(--text); }
+
+.online-dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; flex: none; }
+.online-dot.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+.tag { font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--accent-bg); color: var(--text); }
+.role { margin-left: auto; font-size: 13px; }
+.role-mrX { font-weight: 700; color: var(--text-h); }
+.role-none { color: var(--text); font-style: italic; }
+.role-buttons { display: flex; gap: 8px; }
+.lobby-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.right { text-align: right; }
+.invite { display: flex; flex-direction: column; gap: 6px; }
+.seat-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; margin-top: 8px; }
+.seat-link button { white-space: nowrap; flex: none; }
+.panel > .error, .panel > .seat-link, .panel > button { margin-top: 8px; }
+
+.panel .error { margin: 8px 0; }
+
 /* ---------- overlays ---------- */
 
 .overlay {
@@ -244,5 +361,5 @@ button.link { border: none; background: none; text-decoration: underline; color:
 
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; height: auto; }
-  .graph { min-height: 60vh; }
+  .graph-wrap { min-height: 60vh; flex: none; }
 }
