@@ -1,4 +1,5 @@
 #include "game_types.h"
+#include <algorithm>
 #include <climits>
 
 /*

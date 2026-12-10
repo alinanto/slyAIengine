@@ -4,7 +4,6 @@
 #include <bitset>
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <vector>
 
 #define N_PLAYERS 6

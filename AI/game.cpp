@@ -75,7 +75,7 @@ std::vector<Move> GameState::legal_moves(const Graph &g) const {
     if (occupied_by_detective(e.to))
       continue;
     for (int t = T_TAXI; t < NUM_TICKETS; ++t) {
-      if (e.modes & modes_for((Ticket)t))
+      if (p.tickets[t] && (e.modes & modes_for((Ticket)t)))
         out.push_back({e.to, (Ticket)t});
     }
   }
@@ -102,6 +102,12 @@ GameState GameState::apply(const Move &m) const {
   p.tickets[m.t]--;
   if (s.to_move > 0)
     s.players[0].tickets[m.t]++;
+  s.advance_turn();
+  return s;
+}
+
+GameState GameState::pass() const {
+  GameState s = *this;
   s.advance_turn();
   return s;
 }
